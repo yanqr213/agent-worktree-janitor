@@ -1,0 +1,11 @@
+{
+  "ignore_patterns": [".git/**", "**/.git/**"],
+  "keep_patterns": ["important/**", "README.md"],
+  "cache_patterns": ["**/__pycache__/**", "**/.cache/**", "**/.pytest_cache/**"],
+  "build_patterns": ["**/dist/**", "**/build/**", "**/node_modules/**"],
+  "report_patterns": ["**/reports/**", "**/*.log", "**/*.tmp"],
+  "large_file_bytes": 1024,
+  "stale_days": 1,
+  "fail_score": 90
+}
+

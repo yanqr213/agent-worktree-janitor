@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-worktree-janitor"
+version = "0.1.0"
+description = "Offline cleanup plan generator for AI-agent workspaces and git worktrees."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "agent-worktree-janitor contributors"}]
+keywords = ["ai", "codex", "worktree", "cleanup", "developer-tools", "ci"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/yanqr213/agent-worktree-janitor"
+Issues = "https://github.com/yanqr213/agent-worktree-janitor/issues"
+
+[project.scripts]
+agent-worktree-janitor = "agent_worktree_janitor.cli:main"
+awj = "agent_worktree_janitor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

@@ -1,0 +1,13 @@
+worktree /tmp/project
+HEAD 1111111111111111111111111111111111111111
+branch refs/heads/main
+
+worktree /tmp/project-agent
+HEAD 2222222222222222222222222222222222222222
+branch refs/heads/agent/refactor-login
+
+worktree /tmp/missing-agent
+HEAD 3333333333333333333333333333333333333333
+branch refs/heads/agent/old-run
+prunable
+

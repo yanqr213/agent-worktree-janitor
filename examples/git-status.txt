@@ -1,0 +1,6 @@
+?? .cache/session.bin
+?? reports/agent-run.md
+?? large-output.bin
+ M src/app.py
+A  important/keep.txt
+
