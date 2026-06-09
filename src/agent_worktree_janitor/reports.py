@@ -7,14 +7,19 @@ import json
 from pathlib import Path
 from typing import Iterable
 
-from .models import CleanupPlan
+from .models import CleanupPlan, FileFinding
+
+
+TRACKED_DELETE_STATES = {"added", "deleted", "modified", "renamed"}
 
 
 def write_reports(plan: CleanupPlan, out_dir: Path, formats: Iterable[str]) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     requested = set(formats)
     if "all" in requested:
-        requested = {"json", "markdown", "junit"}
+        requested = {"json", "markdown", "junit", "bash", "powershell"}
+    if "scripts" in requested:
+        requested.update({"bash", "powershell"})
     outputs = {}
     if "json" in requested:
         path = out_dir / "janitor-plan.json"
@@ -28,6 +33,14 @@ def write_reports(plan: CleanupPlan, out_dir: Path, formats: Iterable[str]) -> d
         path = out_dir / "junit.xml"
         write_text(path, render_junit(plan))
         outputs["junit"] = str(path)
+    if "bash" in requested or "sh" in requested:
+        path = out_dir / "cleanup-plan.sh"
+        write_text(path, render_bash_plan(plan))
+        outputs["bash"] = str(path)
+    if "powershell" in requested or "ps1" in requested:
+        path = out_dir / "cleanup-plan.ps1"
+        write_text(path, render_powershell_plan(plan))
+        outputs["powershell"] = str(path)
     return outputs
 
 
@@ -86,6 +99,133 @@ def render_junit(plan: CleanupPlan) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_bash_plan(plan: CleanupPlan) -> str:
+    lines = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        "",
+        "# Agent Worktree Janitor cleanup command plan",
+        "# This file is generated as a review artifact. Destructive commands stay commented out.",
+        "# Review each line, then remove the leading '# ' only for actions you explicitly accept.",
+        f"# Risk score: {plan.risk_score}/100",
+        f"# File findings: {len(plan.findings)}",
+        f"# Worktree findings: {len(plan.worktrees)}",
+        "",
+        f"cd -- {shell_quote(bash_path(plan.root))}",
+        "",
+        "# File cleanup candidates",
+    ]
+    emitted = 0
+    for finding in plan.findings:
+        if finding.action != "delete":
+            continue
+        lines.extend(render_bash_file_candidate(finding))
+        emitted += 1
+    if not emitted:
+        lines.append("# No file delete candidates.")
+    lines.extend(["", "# Worktree cleanup candidates"])
+    prune_candidates = [worktree for worktree in plan.worktrees if worktree.action == "prune"]
+    if prune_candidates:
+        for worktree in prune_candidates:
+            lines.append(render_worktree_comment(worktree))
+        lines.append("git worktree prune --dry-run")
+        lines.append("# git worktree prune")
+    else:
+        lines.append("# No git worktree prune candidates.")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_powershell_plan(plan: CleanupPlan) -> str:
+    lines = [
+        "$ErrorActionPreference = 'Stop'",
+        "",
+        "# Agent Worktree Janitor cleanup command plan",
+        "# This file is generated as a review artifact. Destructive commands stay commented out.",
+        "# Review each line, then remove the leading '# ' only for actions you explicitly accept.",
+        f"# Risk score: {plan.risk_score}/100",
+        f"# File findings: {len(plan.findings)}",
+        f"# Worktree findings: {len(plan.worktrees)}",
+        "",
+        f"Set-Location -LiteralPath {powershell_quote(plan.root)}",
+        "",
+        "# File cleanup candidates",
+    ]
+    emitted = 0
+    for finding in plan.findings:
+        if finding.action != "delete":
+            continue
+        lines.extend(render_powershell_file_candidate(finding))
+        emitted += 1
+    if not emitted:
+        lines.append("# No file delete candidates.")
+    lines.extend(["", "# Worktree cleanup candidates"])
+    prune_candidates = [worktree for worktree in plan.worktrees if worktree.action == "prune"]
+    if prune_candidates:
+        for worktree in prune_candidates:
+            lines.append(render_worktree_comment(worktree))
+        lines.append("git worktree prune --dry-run")
+        lines.append("# git worktree prune")
+    else:
+        lines.append("# No git worktree prune candidates.")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_bash_file_candidate(finding: FileFinding) -> list:
+    lines = [
+        f"# delete {safe_comment(finding.risk)} score={finding.score} kind={safe_comment(finding.kind)} tracked={safe_comment(finding.tracked_state)} path={safe_comment(finding.path)}",
+    ]
+    if finding.tracked_state in TRACKED_DELETE_STATES:
+        lines.append("# skipped: tracked changes must be resolved manually before cleanup")
+    elif has_line_break(finding.path):
+        lines.append("# skipped: path contains a line break and must be handled manually")
+    else:
+        lines.append(f"# rm -f -- {shell_quote(finding.path)}")
+    return lines
+
+
+def render_powershell_file_candidate(finding: FileFinding) -> list:
+    lines = [
+        f"# delete {safe_comment(finding.risk)} score={finding.score} kind={safe_comment(finding.kind)} tracked={safe_comment(finding.tracked_state)} path={safe_comment(finding.path)}",
+    ]
+    if finding.tracked_state in TRACKED_DELETE_STATES:
+        lines.append("# skipped: tracked changes must be resolved manually before cleanup")
+    elif has_line_break(finding.path):
+        lines.append("# skipped: path contains a line break and must be handled manually")
+    else:
+        lines.append(f"# Remove-Item -LiteralPath {powershell_quote(finding.path)} -Force")
+    return lines
+
+
+def render_worktree_comment(worktree) -> str:
+    return (
+        f"# prune {safe_comment(worktree.risk)} score={worktree.score} "
+        f"branch={safe_comment(worktree.branch or '-')} path={safe_comment(worktree.path)}"
+    )
+
+
+def safe_comment(value: str) -> str:
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
+
+def has_line_break(value: str) -> bool:
+    text = str(value)
+    return "\n" in text or "\r" in text
+
+
+def shell_quote(value: str) -> str:
+    return "'" + str(value).replace("'", "'\"'\"'") + "'"
+
+
+def bash_path(value: str) -> str:
+    return str(value).replace("\\", "/")
+
+
+def powershell_quote(value: str) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as handle:
@@ -101,4 +241,3 @@ def write_text(path: Path, text: str) -> None:
 
 def escape_pipe(value: str) -> str:
     return str(value).replace("|", "\\|")
-

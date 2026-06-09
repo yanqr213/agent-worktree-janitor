@@ -2,13 +2,14 @@
 
 agent-worktree-janitor 是一个离线、安全优先的 AI agent 工作区清理计划工具。它面向同时运行 Codex、Claude Code、Cursor、多 git worktree、多分支实验的开发者和团队，扫描本地工作区、解析 `git status --porcelain` 与 `git worktree list --porcelain` 输出，识别缓存、构建产物、报告文件、临时输出、过期未跟踪文件、大文件、孤儿 worktree，并生成可审阅的 cleanup plan。
 
-它不会自动删除任何东西。默认行为只是生成 Markdown、JSON、JUnit 报告和 CI 退出码，帮助你回答：
+它不会自动删除任何东西。默认行为只是生成 Markdown、JSON、JUnit、Bash、PowerShell 报告和 CI 退出码，帮助你回答：
 
 - 哪些 agent 运行产物可以安全清理。
 - 哪些文件需要人工确认。
 - 哪些 worktree 已经 prunable 或可能是旧 agent 分支。
 - 哪些大文件、未跟踪文件或构建产物不应该进仓库。
 - CI 是否应该阻止一个“工作区太脏”的 PR 或交付包。
+- 如果 reviewer 已确认，哪些清理命令可以手动解注释执行。
 
 项目只使用 Python 标准库，兼容 Python 3.9+，没有外部运行时依赖。
 
@@ -50,7 +51,7 @@ agent-worktree-janitor \
   --worktree-file /tmp/worktrees.txt \
   --config janitor.config.json \
   --out reports/janitor \
-  --formats markdown,json,junit
+  --formats markdown,json,junit,scripts
 ```
 
 输出：
@@ -58,6 +59,8 @@ agent-worktree-janitor \
 - `janitor-plan.md`：给人看的清理建议。
 - `janitor-plan.json`：给 agent 或自动化脚本消费。
 - `junit.xml`：给 CI 展示高风险项。
+- `cleanup-plan.sh`：默认注释掉的 Bash 清理命令计划。
+- `cleanup-plan.ps1`：默认注释掉的 PowerShell 清理命令计划。
 
 ## CLI
 
@@ -72,9 +75,17 @@ agent-worktree-janitor [options]
 - `--git-status-file`：`git status --porcelain` 输出文件。
 - `--worktree-file`：`git worktree list --porcelain` 输出文件。
 - `--out`：报告输出目录。
-- `--formats`：`markdown,json,junit,all`。
+- `--formats`：`markdown,json,junit,bash,powershell,scripts,all`。
 - `--no-fail`：只生成报告，不用风险分数影响退出码。
 - `--print-config`：打印有效配置。
+
+脚本格式说明：
+
+- `bash` 写入 `cleanup-plan.sh`。
+- `powershell` 写入 `cleanup-plan.ps1`。
+- `scripts` 同时写入 Bash 和 PowerShell 版本。
+- 破坏性命令默认都是注释；请先 review，再手动删除某一行开头的 `#`。
+- 已跟踪改动和包含换行的路径不会生成删除命令，只会标记为手动处理。
 
 ## API
 
@@ -163,13 +174,15 @@ GitHub Actions：
       --git-status-file status.txt \
       --worktree-file worktrees.txt \
       --out reports/janitor \
-      --formats markdown,json,junit
+      --formats markdown,json,junit,scripts
 ```
 
 Agent 使用建议：
 
 - 让 agent 在交付前运行本工具，把 `janitor-plan.md` 放到 PR 描述。
+- 把 `cleanup-plan.sh` 或 `cleanup-plan.ps1` 作为 artifact 上传，让 reviewer 看见实际待确认命令。
 - 不要让 agent 自动执行删除；先让人 review plan。
+- 如果 reviewer 确认某个低风险缓存或构建产物可删，再手动解注释对应命令。
 - 对 `large-untracked`、`stale-untracked`、`prunable worktree` 单独确认。
 
 ## 限制
@@ -189,7 +202,7 @@ PYTHONPATH=src python -m agent_worktree_janitor \
   --worktree-file examples/worktrees.txt \
   --config examples/janitor.config.json \
   --out reports \
-  --formats markdown,json,junit \
+  --formats markdown,json,junit,scripts \
   --no-fail
 ```
 
@@ -204,7 +217,7 @@ PYTHONPATH=src python -m agent_worktree_janitor \
 
 agent-worktree-janitor is an offline, safety-first cleanup plan generator for AI-agent workspaces. It helps teams using Codex, Claude Code, Cursor, multiple git worktrees, and many experimental branches review what can be cleaned up after agent runs.
 
-It scans a workspace, parses `git status --porcelain` and `git worktree list --porcelain` text, classifies cleanup candidates, scores risk, and writes Markdown, JSON, and JUnit reports. It never deletes files.
+It scans a workspace, parses `git status --porcelain` and `git worktree list --porcelain` text, classifies cleanup candidates, scores risk, and writes Markdown, JSON, JUnit, Bash, and PowerShell review artifacts. It never deletes files.
 
 ### Use Cases
 
@@ -213,6 +226,7 @@ It scans a workspace, parses `git status --porcelain` and `git worktree list --p
 - Identify prunable or missing git worktrees.
 - Add a CI hygiene gate before publishing a repository or accepting an agent delivery.
 - Produce reviewable cleanup evidence for pull requests.
+- Generate commented cleanup command plans for reviewers who want executable next steps.
 
 ### Install
 
@@ -235,7 +249,7 @@ agent-worktree-janitor \
   --worktree-file worktrees.txt \
   --config janitor.config.json \
   --out reports \
-  --formats markdown,json,junit
+  --formats markdown,json,junit,scripts
 ```
 
 Important options:
@@ -244,9 +258,17 @@ Important options:
 - `--config`: JSON configuration.
 - `--git-status-file`: captured `git status --porcelain` output.
 - `--worktree-file`: captured `git worktree list --porcelain` output.
-- `--formats`: `markdown,json,junit,all`.
+- `--formats`: `markdown,json,junit,bash,powershell,scripts,all`.
 - `--no-fail`: report-only mode.
 - `--print-config`: print effective defaults.
+
+Script formats:
+
+- `bash` writes `cleanup-plan.sh`.
+- `powershell` writes `cleanup-plan.ps1`.
+- `scripts` writes both shell plans.
+- Destructive commands are commented out by default. Review first, then uncomment only the accepted lines.
+- Tracked changes and paths containing line breaks are marked for manual handling instead of receiving delete commands.
 
 ### Model
 
@@ -262,5 +284,4 @@ The CI exit code fails when the plan risk score reaches `fail_score`.
 
 ### Limitations
 
-The tool does not run destructive commands, call git directly, or delete files. It is a planner and gate, not an automatic cleanup robot. Always review the plan before removing files or pruning worktrees.
-
+The tool does not run destructive commands, call git directly, or delete files. It is a planner and gate, not an automatic cleanup tool. Always review the plan before removing files or pruning worktrees.

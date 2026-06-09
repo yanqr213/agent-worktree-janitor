@@ -21,8 +21,10 @@ jobs:
         run: python -m unittest discover -s tests
       - name: CLI smoke
         run: |
-          python -m agent_worktree_janitor --root examples/workspace --git-status-file examples/git-status.txt --worktree-file examples/worktrees.txt --config examples/janitor.config.json --out reports --formats markdown,json,junit --no-fail
+          python -m agent_worktree_janitor --root examples/workspace --git-status-file examples/git-status.txt --worktree-file examples/worktrees.txt --config examples/janitor.config.json --out reports --formats markdown,json,junit,scripts --no-fail
           test -f reports/janitor-plan.md
           test -f reports/janitor-plan.json
           test -f reports/junit.xml
-
+          test -f reports/cleanup-plan.sh
+          test -f reports/cleanup-plan.ps1
+          grep "git worktree prune --dry-run" reports/cleanup-plan.sh

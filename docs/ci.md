@@ -32,7 +32,7 @@ jobs:
             --git-status-file status.txt \
             --worktree-file worktrees.txt \
             --out reports/janitor \
-            --formats markdown,json,junit
+            --formats markdown,json,junit,scripts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -45,6 +45,7 @@ jobs:
 - 日常开发：加 `--no-fail`，只上传报告。
 - 发布前：使用默认 `fail_score=80`。
 - 严格交付：把 `fail_score` 调低，并让 reviewer 检查 `janitor-plan.md`。
+- 需要可执行下一步时：上传 `cleanup-plan.sh` 和 `cleanup-plan.ps1`，但保持命令注释，人工确认后再执行。
 
 ## English
 
@@ -55,3 +56,4 @@ Recommended modes:
 - Daily development: run with `--no-fail`.
 - Release checks: use the default `fail_score=80`.
 - Strict delivery: lower `fail_score` and review the Markdown artifact.
+- Executable next steps: upload `cleanup-plan.sh` and `cleanup-plan.ps1`, keep commands commented, and execute only after review.

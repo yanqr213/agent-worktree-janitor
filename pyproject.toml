@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-worktree-janitor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline cleanup plan generator for AI-agent workspaces and git worktrees."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -37,4 +37,3 @@ awj = "agent_worktree_janitor.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

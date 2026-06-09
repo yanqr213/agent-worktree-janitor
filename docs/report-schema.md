@@ -35,6 +35,14 @@ worktree finding 字段：
 
 JUnit 报告只把 `high` 风险项转成 failure，方便 CI 页面突出最需要人工确认的问题。
 
+Bash 与 PowerShell 脚本报告：
+
+- `cleanup-plan.sh`：Bash 命令计划。
+- `cleanup-plan.ps1`：PowerShell 命令计划。
+- 只为 `action=delete` 的文件 finding 和 `action=prune` 的 worktree finding 生成候选命令。
+- 文件删除命令默认以 `#` 注释；`git worktree prune` 也包含 `--dry-run` 和注释掉的正式命令。
+- 已跟踪改动和包含换行的路径只输出手动处理提示。
+
 ## English
 
 The JSON report is written to `janitor-plan.json` by default. It contains:
@@ -50,3 +58,11 @@ File findings include `path`, `kind`, `action`, `risk`, `score`, `size_bytes`, `
 Worktree findings include `path`, `branch`, `head`, `state`, `action`, `risk`, `score`, and `reason`.
 
 The JUnit report turns only `high` risk findings into failures so CI highlights the most important review items.
+
+Bash and PowerShell script reports:
+
+- `cleanup-plan.sh`: Bash command plan.
+- `cleanup-plan.ps1`: PowerShell command plan.
+- Candidate commands are generated only for `action=delete` file findings and `action=prune` worktree findings.
+- File delete commands are commented out with `#`; `git worktree prune` includes a dry run plus a commented final command.
+- Tracked changes and paths containing line breaks are marked for manual handling.

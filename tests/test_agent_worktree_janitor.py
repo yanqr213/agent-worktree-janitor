@@ -18,7 +18,7 @@ from agent_worktree_janitor.config import explain_config, load_config, validate_
 from agent_worktree_janitor.gitparse import normalize_status, parse_status_porcelain, parse_worktree_list
 from agent_worktree_janitor.models import FileFinding, JanitorConfig, WorktreeFinding
 from agent_worktree_janitor.planner import build_cleanup_plan, build_warnings, classify_worktrees
-from agent_worktree_janitor.reports import render_junit, render_markdown, write_reports
+from agent_worktree_janitor.reports import render_bash_plan, render_junit, render_markdown, render_powershell_plan, write_reports
 from agent_worktree_janitor.scanner import classify_file, iter_files, join_rel, relpath, scan_workspace, should_ignore
 
 
@@ -297,10 +297,60 @@ class ReportTests(TempWorkspace):
         plan = build_cleanup_plan(str(self.root), JanitorConfig(large_file_bytes=5), "?? big.bin\n")
         self.assertIn("failure", render_junit(plan))
 
+    def test_render_bash_plan_comments_destructive_commands(self):
+        self.write(".cache/a file's.bin")
+        plan = build_cleanup_plan(str(self.root), JanitorConfig(cache_patterns=["**/.cache/**"]))
+        rendered = render_bash_plan(plan)
+        self.assertIn("# rm -f -- '.cache/a file'\"'\"'s.bin'", rendered)
+        self.assertNotIn("\nrm -f", rendered)
+
+    def test_render_bash_plan_normalizes_root_slashes(self):
+        plan = build_cleanup_plan(str(self.root), JanitorConfig())
+        plan.root = "C:\\workspace\\project"
+        rendered = render_bash_plan(plan)
+        self.assertIn("cd -- 'C:/workspace/project'", rendered)
+
+    def test_render_powershell_plan_comments_destructive_commands(self):
+        self.write(".cache/a file's.bin")
+        plan = build_cleanup_plan(str(self.root), JanitorConfig(cache_patterns=["**/.cache/**"]))
+        rendered = render_powershell_plan(plan)
+        self.assertIn("# Remove-Item -LiteralPath '.cache/a file''s.bin' -Force", rendered)
+        self.assertNotIn("\nRemove-Item", rendered)
+
+    def test_script_plan_skips_tracked_delete_candidates(self):
+        plan = build_cleanup_plan(str(self.root), JanitorConfig())
+        plan.findings = [FileFinding("dist/app.js", "build", "delete", "medium", 35, 10, 0, "r", "modified")]
+        rendered = render_bash_plan(plan)
+        self.assertIn("skipped: tracked changes", rendered)
+        self.assertNotIn("rm -f", rendered)
+
+    def test_script_plan_skips_line_break_paths(self):
+        plan = build_cleanup_plan(str(self.root), JanitorConfig())
+        plan.findings = [FileFinding("reports/bad\nname.log", "report", "delete", "low", 20, 10, 20, "r")]
+        rendered = render_bash_plan(plan)
+        self.assertIn("path=reports/bad\\nname.log", rendered)
+        self.assertIn("path contains a line break", rendered)
+        self.assertNotIn("rm -f", rendered)
+
+    def test_script_plan_includes_worktree_prune_dry_run(self):
+        plan = build_cleanup_plan(str(self.root), JanitorConfig())
+        plan.worktrees = [WorktreeFinding("/tmp/missing", "agent/old", "abc", "prunable", "prune", "medium", 50, "r")]
+        rendered = render_bash_plan(plan)
+        self.assertIn("git worktree prune --dry-run", rendered)
+        self.assertIn("# git worktree prune", rendered)
+
+    def test_script_plan_escapes_worktree_comment_line_breaks(self):
+        plan = build_cleanup_plan(str(self.root), JanitorConfig())
+        plan.worktrees = [WorktreeFinding("/tmp/bad\npath", "agent/old\nbranch", "abc", "prunable", "prune", "medium", 50, "r")]
+        rendered = render_bash_plan(plan)
+        self.assertIn("branch=agent/old\\nbranch path=/tmp/bad\\npath", rendered)
+
     def test_write_reports_all(self):
         plan = self.make_plan()
         outputs = write_reports(plan, self.root / "reports", ["all"])
         self.assertTrue((self.root / "reports" / "janitor-plan.json").exists())
+        self.assertTrue((self.root / "reports" / "cleanup-plan.sh").exists())
+        self.assertTrue((self.root / "reports" / "cleanup-plan.ps1").exists())
         self.assertIn("markdown", outputs)
 
     def test_write_reports_selected(self):
@@ -313,6 +363,14 @@ class ReportTests(TempWorkspace):
         outputs = write_reports(plan, self.root / "reports", ["md"])
         self.assertTrue((self.root / "reports" / "janitor-plan.md").exists())
         self.assertIn("markdown", outputs)
+
+    def test_write_reports_scripts_alias(self):
+        plan = self.make_plan()
+        outputs = write_reports(plan, self.root / "reports", ["scripts"])
+        self.assertTrue((self.root / "reports" / "cleanup-plan.sh").exists())
+        self.assertTrue((self.root / "reports" / "cleanup-plan.ps1").exists())
+        self.assertIn("bash", outputs)
+        self.assertIn("powershell", outputs)
 
     def test_file_finding_to_dict(self):
         data = FileFinding("x", "cache", "delete", "low", 1, 2, 3, "r").to_dict()
@@ -331,6 +389,9 @@ class CliTests(TempWorkspace):
 
     def test_parse_formats(self):
         self.assertEqual(parse_formats("json,markdown"), ["json", "markdown"])
+
+    def test_parse_formats_accepts_script_aliases(self):
+        self.assertEqual(parse_formats("bash,powershell,scripts"), ["bash", "powershell", "scripts"])
 
     def test_parse_formats_defaults_when_empty(self):
         self.assertEqual(parse_formats(" , "), ["markdown", "json", "junit"])
@@ -365,6 +426,13 @@ class CliTests(TempWorkspace):
         code = self.run_main(["--root", str(self.root), "--out", str(self.root / "reports"), "--formats", "markdown,json,junit", "--no-fail"])
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "reports" / "junit.xml").exists())
+
+    def test_main_writes_script_reports(self):
+        self.write(".cache/a.bin")
+        code = self.run_main(["--root", str(self.root), "--out", str(self.root / "reports"), "--formats", "scripts", "--no-fail"])
+        self.assertEqual(code, 0)
+        self.assertTrue((self.root / "reports" / "cleanup-plan.sh").exists())
+        self.assertTrue((self.root / "reports" / "cleanup-plan.ps1").exists())
 
     def test_main_bad_format_returns_two(self):
         code = self.run_main(["--root", str(self.root), "--formats", "html"])

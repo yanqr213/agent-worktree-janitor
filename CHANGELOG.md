@@ -4,6 +4,14 @@
 
 本项目遵循语义化版本号。当前版本仍在 `0.x` 阶段，CLI 和 JSON 报告字段会尽量保持稳定。
 
+### 0.2.0 - 2026-06-09
+
+- 新增 Bash 与 PowerShell 清理命令计划报告：`--formats bash,powershell`。
+- 新增 `scripts` 格式别名，同时生成 `cleanup-plan.sh` 和 `cleanup-plan.ps1`。
+- 所有破坏性命令默认保持注释，便于 reviewer 逐行确认后手动解注释。
+- 对已跟踪改动和包含换行的路径只输出手动处理提示，不生成删除命令。
+- 更新 README、CI 文档、agent playbook、报告 schema 与 GitHub Actions smoke 测试。
+
 ### 0.1.0 - 2026-06-08
 
 - 首次公开版本。
@@ -17,6 +25,14 @@
 ## English
 
 This project follows semantic versioning. The CLI and JSON report shape are intended to stay stable during the `0.x` phase where practical.
+
+### 0.2.0 - 2026-06-09
+
+- Added Bash and PowerShell cleanup command plan reports via `--formats bash,powershell`.
+- Added the `scripts` alias to write both `cleanup-plan.sh` and `cleanup-plan.ps1`.
+- Destructive commands stay commented out by default so reviewers can approve lines before manual execution.
+- Tracked changes and paths containing line breaks are marked for manual handling instead of receiving delete commands.
+- Updated README, CI docs, agent playbook, report schema, and GitHub Actions smoke coverage.
 
 ### 0.1.0 - 2026-06-08
 

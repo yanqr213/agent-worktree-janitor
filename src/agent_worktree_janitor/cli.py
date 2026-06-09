@@ -20,7 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--git-status-file", help="file containing git status --porcelain output")
     parser.add_argument("--worktree-file", help="file containing git worktree list --porcelain output")
     parser.add_argument("--out", default="reports", help="report output directory")
-    parser.add_argument("--formats", default="markdown,json,junit", help="comma-separated formats: markdown,json,junit,all")
+    parser.add_argument("--formats", default="markdown,json,junit", help="comma-separated formats: markdown,json,junit,bash,powershell,scripts,all")
     parser.add_argument("--no-fail", action="store_true", help="always exit 0 after writing reports")
     parser.add_argument("--print-config", action="store_true", help="print effective config and exit")
     return parser
@@ -50,9 +50,8 @@ def main(argv: List[str] = None) -> int:
 
 def parse_formats(value: str) -> List[str]:
     result = [item.strip().lower() for item in value.split(",") if item.strip()]
-    allowed = {"markdown", "md", "json", "junit", "all"}
+    allowed = {"markdown", "md", "json", "junit", "bash", "sh", "powershell", "ps1", "scripts", "all"}
     unknown = [item for item in result if item not in allowed]
     if unknown:
         raise ValueError(f"unknown report format(s): {', '.join(unknown)}")
     return result or ["markdown", "json", "junit"]
-
