@@ -9,16 +9,18 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from agent_worktree_janitor.cli import main, parse_formats
 from agent_worktree_janitor.config import explain_config, load_config, validate_config
+from agent_worktree_janitor.gitcollect import collect_git_context
 from agent_worktree_janitor.gitparse import normalize_status, parse_status_porcelain, parse_worktree_list
 from agent_worktree_janitor.models import FileFinding, JanitorConfig, WorktreeFinding
 from agent_worktree_janitor.planner import build_cleanup_plan, build_warnings, classify_worktrees
-from agent_worktree_janitor.reports import render_bash_plan, render_junit, render_markdown, render_powershell_plan, write_reports
+from agent_worktree_janitor.reports import render_bash_plan, render_junit, render_markdown, render_powershell_plan, render_summary, write_reports
 from agent_worktree_janitor.scanner import classify_file, iter_files, join_rel, relpath, scan_workspace, should_ignore
 
 
@@ -273,6 +275,34 @@ class PlannerTests(TempWorkspace):
         self.assertIn("summary", plan.to_dict())
 
 
+class GitCollectTests(TempWorkspace):
+    def test_collect_git_context_success(self):
+        calls = []
+
+        def fake_run(command, check, capture_output, encoding, errors, timeout):
+            calls.append(command)
+            stdout = "?? reports/a.md\n" if "status" in command else f"worktree {self.root}\n"
+            return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+        with patch("agent_worktree_janitor.gitcollect.subprocess.run", fake_run):
+            collected = collect_git_context(str(self.root))
+
+        self.assertIn("?? reports/a.md", collected.status_text)
+        self.assertIn("worktree", collected.worktree_text)
+        self.assertEqual(collected.warnings, [])
+        self.assertEqual(len(calls), 2)
+
+    def test_collect_git_context_warning_on_failure(self):
+        def fake_run(command, check, capture_output, encoding, errors, timeout):
+            return subprocess.CompletedProcess(command, 128, stdout="", stderr="not a git repo")
+
+        with patch("agent_worktree_janitor.gitcollect.subprocess.run", fake_run):
+            collected = collect_git_context(str(self.root))
+
+        self.assertEqual(collected.status_text, "")
+        self.assertGreaterEqual(len(collected.warnings), 1)
+
+
 class ReportTests(TempWorkspace):
     def make_plan(self):
         self.write(".cache/a.bin")
@@ -280,6 +310,12 @@ class ReportTests(TempWorkspace):
 
     def test_render_markdown(self):
         self.assertIn("Agent Worktree Janitor Plan", render_markdown(self.make_plan()))
+
+    def test_render_summary_contains_checklist(self):
+        summary = render_summary(self.make_plan())
+        self.assertIn("Agent Workspace Cleanup Summary", summary)
+        self.assertIn("Review Checklist", summary)
+        self.assertIn(".cache/a.bin", summary)
 
     def test_render_markdown_contains_path(self):
         self.assertIn(".cache/a.bin", render_markdown(self.make_plan()))
@@ -349,6 +385,7 @@ class ReportTests(TempWorkspace):
         plan = self.make_plan()
         outputs = write_reports(plan, self.root / "reports", ["all"])
         self.assertTrue((self.root / "reports" / "janitor-plan.json").exists())
+        self.assertTrue((self.root / "reports" / "janitor-summary.md").exists())
         self.assertTrue((self.root / "reports" / "cleanup-plan.sh").exists())
         self.assertTrue((self.root / "reports" / "cleanup-plan.ps1").exists())
         self.assertIn("markdown", outputs)
@@ -372,6 +409,12 @@ class ReportTests(TempWorkspace):
         self.assertIn("bash", outputs)
         self.assertIn("powershell", outputs)
 
+    def test_write_reports_summary_alias(self):
+        plan = self.make_plan()
+        outputs = write_reports(plan, self.root / "reports", ["brief"])
+        self.assertTrue((self.root / "reports" / "janitor-summary.md").exists())
+        self.assertIn("summary", outputs)
+
     def test_file_finding_to_dict(self):
         data = FileFinding("x", "cache", "delete", "low", 1, 2, 3, "r").to_dict()
         self.assertEqual(data["path"], "x")
@@ -392,6 +435,9 @@ class CliTests(TempWorkspace):
 
     def test_parse_formats_accepts_script_aliases(self):
         self.assertEqual(parse_formats("bash,powershell,scripts"), ["bash", "powershell", "scripts"])
+
+    def test_parse_formats_accepts_summary_aliases(self):
+        self.assertEqual(parse_formats("summary,brief,pr"), ["summary", "brief", "pr"])
 
     def test_parse_formats_defaults_when_empty(self):
         self.assertEqual(parse_formats(" , "), ["markdown", "json", "junit"])
@@ -423,9 +469,28 @@ class CliTests(TempWorkspace):
 
     def test_main_writes_reports(self):
         self.write(".cache/a.bin")
-        code = self.run_main(["--root", str(self.root), "--out", str(self.root / "reports"), "--formats", "markdown,json,junit", "--no-fail"])
+        code = self.run_main(["--root", str(self.root), "--out", str(self.root / "reports"), "--formats", "markdown,json,junit,summary", "--no-fail"])
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "reports" / "junit.xml").exists())
+        self.assertTrue((self.root / "reports" / "janitor-summary.md").exists())
+
+    def test_main_collect_git_uses_readonly_git_data(self):
+        self.write("reports/a.md")
+
+        def fake_collect(root):
+            class Result:
+                status_text = "?? reports/a.md\n"
+                worktree_text = f"worktree {self.root}\n"
+                warnings = []
+
+            return Result()
+
+        with patch("agent_worktree_janitor.cli.collect_git_context", fake_collect):
+            code = self.run_main(["--root", str(self.root), "--collect-git", "--out", str(self.root / "reports"), "--formats", "json,summary", "--no-fail"])
+
+        self.assertEqual(code, 0)
+        data = json.loads((self.root / "reports" / "janitor-plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["findings"][0]["tracked_state"], "untracked")
 
     def test_main_writes_script_reports(self):
         self.write(".cache/a.bin")

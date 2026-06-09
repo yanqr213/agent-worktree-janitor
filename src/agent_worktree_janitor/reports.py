@@ -17,7 +17,7 @@ def write_reports(plan: CleanupPlan, out_dir: Path, formats: Iterable[str]) -> d
     out_dir.mkdir(parents=True, exist_ok=True)
     requested = set(formats)
     if "all" in requested:
-        requested = {"json", "markdown", "junit", "bash", "powershell"}
+        requested = {"json", "markdown", "junit", "summary", "bash", "powershell"}
     if "scripts" in requested:
         requested.update({"bash", "powershell"})
     outputs = {}
@@ -33,6 +33,10 @@ def write_reports(plan: CleanupPlan, out_dir: Path, formats: Iterable[str]) -> d
         path = out_dir / "junit.xml"
         write_text(path, render_junit(plan))
         outputs["junit"] = str(path)
+    if "summary" in requested or "brief" in requested or "pr" in requested:
+        path = out_dir / "janitor-summary.md"
+        write_text(path, render_summary(plan))
+        outputs["summary"] = str(path)
     if "bash" in requested or "sh" in requested:
         path = out_dir / "cleanup-plan.sh"
         write_text(path, render_bash_plan(plan))
@@ -71,6 +75,62 @@ def render_markdown(plan: CleanupPlan) -> str:
     if plan.warnings:
         lines.extend(["", "## Warnings", ""])
         for warning in plan.warnings:
+            lines.append(f"- {warning}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_summary(plan: CleanupPlan) -> str:
+    delete_candidates = [finding for finding in plan.findings if finding.action == "delete"]
+    review_candidates = [finding for finding in plan.findings if finding.action == "review"]
+    prune_candidates = [worktree for worktree in plan.worktrees if worktree.action == "prune"]
+    status = "BLOCKED" if plan.risk_score >= 80 else "REVIEW" if plan.findings or plan.worktrees else "CLEAN"
+    lines = [
+        "# Agent Workspace Cleanup Summary",
+        "",
+        f"**Status:** {status}",
+        "",
+        "## Snapshot",
+        "",
+        f"- Root: `{plan.root}`",
+        f"- Risk score: {plan.risk_score}/100",
+        f"- File findings: {len(plan.findings)}",
+        f"- Worktree findings: {len(plan.worktrees)}",
+        f"- Delete candidates: {len(delete_candidates)}",
+        f"- Manual review candidates: {len(review_candidates)}",
+        f"- Worktree prune candidates: {len(prune_candidates)}",
+        f"- Candidate size: {plan.total_size_bytes} bytes",
+        "",
+        "## Review Checklist",
+        "",
+        "- [ ] Confirm tracked changes are intentional before deleting any generated artifact.",
+        "- [ ] Review large or stale untracked files before preserving or deleting them.",
+        "- [ ] Run generated cleanup scripts only after uncommenting accepted commands by hand.",
+        "- [ ] Run `git worktree prune --dry-run` before any real worktree prune.",
+        "",
+        "## Top File Findings",
+        "",
+        "| Action | Risk | Score | Kind | Path | Reason |",
+        "| --- | --- | ---: | --- | --- | --- |",
+    ]
+    for finding in plan.findings[:10]:
+        lines.append(
+            f"| {finding.action} | {finding.risk} | {finding.score} | {finding.kind} | "
+            f"`{escape_pipe(finding.path)}` | {escape_pipe(finding.reason)} |"
+        )
+    if not plan.findings:
+        lines.append("| keep | low | 0 | none | `.` | No cleanup candidates. |")
+    lines.extend(["", "## Worktree Findings", "", "| Action | Risk | Score | Branch | Path | Reason |", "| --- | --- | ---: | --- | --- | --- |"])
+    for worktree in plan.worktrees[:10]:
+        lines.append(
+            f"| {worktree.action} | {worktree.risk} | {worktree.score} | "
+            f"`{escape_pipe(worktree.branch or '-')}` | `{escape_pipe(worktree.path)}` | {escape_pipe(worktree.reason)} |"
+        )
+    if not plan.worktrees:
+        lines.append("| keep | low | 0 | - | `.` | No worktree findings. |")
+    if plan.warnings:
+        lines.extend(["", "## Warnings", ""])
+        for warning in plan.warnings[:10]:
             lines.append(f"- {warning}")
     lines.append("")
     return "\n".join(lines)

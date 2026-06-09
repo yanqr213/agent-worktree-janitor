@@ -4,6 +4,14 @@
 
 本项目遵循语义化版本号。当前版本仍在 `0.x` 阶段，CLI 和 JSON 报告字段会尽量保持稳定。
 
+### 0.3.0 - 2026-06-10
+
+- 新增 `--collect-git` 只读采集模式，可自动运行 `git status --porcelain` 与 `git worktree list --porcelain`。
+- 新增 `summary`/`brief`/`pr` 报告格式，生成适合 PR、CI step summary 和 agent 交接的短清理摘要。
+- `all` 报告格式现在包含 `janitor-summary.md`。
+- 扩展测试覆盖 git 采集成功/失败路径、summary 报告、CLI collect 模式和格式别名。
+- 更新 README、CI smoke 和版本信息。
+
 ### 0.2.0 - 2026-06-09
 
 - 新增 Bash 与 PowerShell 清理命令计划报告：`--formats bash,powershell`。
@@ -25,6 +33,14 @@
 ## English
 
 This project follows semantic versioning. The CLI and JSON report shape are intended to stay stable during the `0.x` phase where practical.
+
+### 0.3.0 - 2026-06-10
+
+- Added `--collect-git`, a read-only collection mode for `git status --porcelain` and `git worktree list --porcelain`.
+- Added `summary`/`brief`/`pr` report formats for pull requests, CI step summaries, and agent handoffs.
+- The `all` format now includes `janitor-summary.md`.
+- Expanded tests for git collection, summary reports, CLI collect mode, and format aliases.
+- Updated README, CI smoke coverage, and version metadata.
 
 ### 0.2.0 - 2026-06-09
 
